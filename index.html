@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>辰光國小 114學年度下學期二年級數學測驗</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f8fafc; color: #1e293b; }
+        .quiz-card { border-radius: 1rem; background: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); border-top: 6px solid #4f46e5; padding: 2rem; margin-bottom: 1.5rem; }
+        .option-btn { width: 100%; text-align: left; padding: 1rem 1.25rem; border: 2px solid #e2e8f0; border-radius: 0.75rem; margin-top: 0.5rem; font-weight: 500; transition: all 0.2s; }
+        .option-btn:hover:not(:disabled) { border-color: #4f46e5; background-color: #f5f3ff; }
+        .correct { background-color: #dcfce7 !important; border-color: #22c55e !important; color: #166534 !important; }
+        .wrong { background-color: #fee2e2 !important; border-color: #ef4444 !important; color: #991b1b !important; }
+        .feedback { margin-top: 1.25rem; padding: 1rem; border-radius: 0.5rem; display: none; border-left: 4px solid; }
+    </style>
+</head>
+<body class="min-h-screen pb-20">
+
+    <nav class="bg-indigo-700 text-white p-4 shadow-lg sticky top-0 z-50">
+        <div class="max-w-4xl mx-auto flex justify-between items-center">
+            <div>
+                <h1 class="text-xl font-bold">辰光國小數學能力檢測系統</h1>
+                <p class="text-[10px] opacity-70">114學年度 下學期 (多樣化題型更新版)</p>
+            </div>
+            <div id="score-display" class="hidden font-bold bg-indigo-800 px-4 py-1 rounded-full">
+                得分：<span id="current-score">0</span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-3xl mx-auto mt-8 px-4">
+        <section id="menu-view" class="space-y-6">
+            <div class="bg-white p-8 rounded-2xl shadow-sm text-center">
+                <h2 class="text-2xl font-bold">請選擇要練習的單元</h2>
+                <p class="text-gray-500 text-sm mt-1">每個單元現在包含多種題型，不再只是名字更換</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="unit-container"></div>
+        </section>
+
+        <section id="quiz-view" class="hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="unit-title" class="text-2xl font-black text-indigo-700"></h2>
+                <button onclick="showHome()" class="text-gray-400 font-bold hover:text-indigo-600 text-sm">離開測驗</button>
+            </div>
+            <div id="questions-list"></div>
+            <div class="mt-12 text-center">
+                <button onclick="submitQuiz()" class="bg-indigo-600 text-white px-16 py-4 rounded-xl text-lg font-bold shadow-lg hover:bg-indigo-700 active:scale-95 transition-all">交卷</button>
+            </div>
+        </section>
+
+        <section id="result-view" class="hidden bg-white p-12 rounded-3xl shadow-xl text-center border-b-8 border-indigo-600">
+            <div class="text-5xl mb-4">🏆</div>
+            <h2 class="text-2xl font-bold text-gray-800">測驗完成！</h2>
+            <div class="text-7xl font-black text-indigo-600 my-6" id="final-score">0</div>
+            <p id="comment" class="text-lg text-gray-600 mb-10 font-medium"></p>
+            <button onclick="showHome()" class="bg-gray-800 text-white px-10 py-3 rounded-full font-bold">回主選單</button>
+        </section>
+    </main>
+
+    <script>
+        const units = [
+            "單元一：1000以內的數", "單元二：三位數的加減", "單元三：乘法(三)",
+            "單元四：平面圖形與立體形狀", "單元五：分裝與包含", "單元六：分數",
+            "單元七：重量", "單元八：容量", "單元九：乘與加減兩步驟"
+        ];
+
+        let quizState = { unit: "", score: 0 };
+
+        window.onload = () => {
+            const container = document.getElementById('unit-container');
+            units.forEach(u => {
+                const btn = document.createElement('button');
+                btn.className = "p-5 bg-white border-2 border-slate-100 rounded-xl font-bold text-slate-700 shadow-sm hover:border-indigo-400 hover:text-indigo-600 transition-all text-left";
+                btn.innerText = u;
+                btn.onclick = () => initQuiz(u);
+                container.appendChild(btn);
+            });
+        };
+
+        function initQuiz(unitName) {
+            quizState = { unit: unitName, score: 0 };
+            document.getElementById('menu-view').classList.add('hidden');
+            document.getElementById('quiz-view').classList.remove('hidden');
+            document.getElementById('score-display').classList.remove('hidden');
+            document.getElementById('unit-title').innerText = unitName;
+            document.getElementById('current-score').innerText = "0";
+            
+            const list = document.getElementById('questions-list');
+            list.innerHTML = '';
+            
+            const seed = Math.floor(Math.random() * 5000);
+            for(let i=0; i<10; i++) {
+                const q = generateQuestion(unitName, i, seed);
+                const card = document.createElement('div');
+                card.className = "quiz-card";
+                card.innerHTML = `
+                    <p class="text-lg font-bold mb-5 leading-relaxed">${i+1}. ${q.text}</p>
+                    <div class="space-y-2" id="opts-${i}">
+                        ${q.options.map(o => `<button class="option-btn" onclick="verify(this, '${o}', '${q.correct}', '${q.rationale}', ${i})">${o}</button>`).join('')}
+                    </div>
+                    <div id="feedback-${i}" class="feedback"></div>
+                `;
+                list.appendChild(card);
+            }
+            window.scrollTo(0, 0);
+        }
+
+        // 輔助工具：隨機數字與名詞
+        const rNum = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+        const rPick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+        const names = ["大明", "小莉", "阿祥", "冠廷", "美美", "志豪", "雅婷", "小杰", "恩恩", "欣欣", "校長", "林老師"];
+        const fruits = ["蘋果", "草莓", "西瓜", "香蕉", "芒果", "水梨", "橘子"];
+        const toys = ["樂高", "小汽車", "玩偶", "拼圖", "皮球", "風箏"];
+
+        function generateQuestion(unit, idx, seed) {
+            let q = { text: "", correct: "", rationale: "", options: [] };
+            const name = names[(idx + seed) % names.length];
+            const fruit = fruits[(idx + seed) % fruits.length];
+            const toy = toys[(idx + seed) % toys.length];
+
+            // 針對每個單元設計多種題型模板
+            if (unit.includes("一")) { // 1000以內的數
+                const type = idx % 5;
+                if (type === 0) {
+                    const b = rNum(2, 9), s = rNum(1, 9), g = rNum(0, 9);
+                    q.text = `${b}個百、${s}個十和${g}個一，合起來是多少？`;
+                    q.correct = (b * 100 + s * 10 + g).toString();
+                } else if (type === 1) {
+                    const val = rNum(101, 998);
+                    q.text = `「${val}」的下一個數是多少？`;
+                    q.correct = (val + 1).toString();
+                } else if (type === 2) {
+                    const val = rNum(110, 990);
+                    q.text = `比 ${val} 少 10 的數是多少？`;
+                    q.correct = (val - 10).toString();
+                } else if (type === 3) {
+                    const val = rPick([305, 408, 502, 607, 701]);
+                    q.text = `數字「${val}」的十位數是多少？`;
+                    q.correct = "0";
+                } else {
+                    const words = ["五百六十二", "三百零四", "八百七十", "九百九十九"];
+                    const nums = ["562", "304", "870", "999"];
+                    const pick = idx % words.length;
+                    q.text = `「${words[pick]}」記成數字是多少？`;
+                    q.correct = nums[pick];
+                }
+            } else if (unit.includes("二")) { // 三位數加減
+                const type = idx % 3;
+                const a = rNum(200, 600), b = rNum(100, 300);
+                if (type === 0) {
+                    q.text = `${name}存了 ${a} 元，過年領紅包又得到 ${b} 元，現在共有幾元？`;
+                    q.correct = (a + b).toString();
+                } else if (type === 1) {
+                    q.text = `果園採收了 ${a} 個${fruit}，送給鄰居 ${b} 個，還剩幾個？`;
+                    q.correct = (a - b).toString();
+                } else {
+                    const diff = rNum(20, 80);
+                    q.text = `姐姐有 ${a} 張貼紙，弟弟比姐姐多 ${diff} 張，弟弟有幾張貼紙？`;
+                    q.correct = (a + diff).toString();
+                }
+            } else if (unit.includes("三")) { // 乘法(三)
+                const type = idx % 3;
+                if (type === 0) {
+                    const m = rPick([6, 7, 8, 9]);
+                    const n = rNum(3, 9);
+                    q.text = `一星期有 7 天，${n} 個星期共有幾天？`;
+                    q.correct = (7 * n).toString();
+                } else if (type === 1) {
+                    const m = rPick([6, 8]);
+                    const n = rNum(2, 5);
+                    q.text = `一輛車有 4 個輪子，${n} 輛車共有幾個輪子？`;
+                    q.correct = (4 * n).toString();
+                    if(idx > 5) {
+                        q.text = `蜘蛛有 8 隻腳，${n} 隻蜘蛛共有幾隻腳？`;
+                        q.correct = (8 * n).toString();
+                    }
+                } else {
+                    const m = rNum(6, 9);
+                    q.text = `一排有 ${m} 人，排了 5 排，共有幾人？`;
+                    q.correct = (m * 5).toString();
+                }
+            } else if (unit.includes("四")) { // 圖形
+                const type = idx % 4;
+                if (type === 0) {
+                    q.text = "正方形有幾個頂點？"; q.correct = "4個";
+                } else if (type === 1) {
+                    q.text = "哪一種圖形有三條邊和三個角？"; q.correct = "三角形";
+                } else if (type === 2) {
+                    q.text = "長方形的四個角都是什麼角？"; q.correct = "直角";
+                } else {
+                    q.text = "魔術方塊是什麼形狀？"; q.correct = "正方體"; q.options = ["正方體", "長方體", "圓柱體", "球體"];
+                }
+            } else if (unit.includes("五")) { // 分裝與包含
+                const type = idx % 3;
+                if (type === 0) {
+                    const tot = rPick([12, 18, 24, 30]);
+                    const per = rPick([2, 3, 6]);
+                    q.text = `有 ${tot} 顆${fruit}，每 ${per} 顆裝一盒，可以裝成幾盒？`;
+                    q.correct = (tot / per).toString();
+                } else if (type === 1) {
+                    const tot = rPick([15, 20, 25, 30]);
+                    const kids = 5;
+                    q.text = `有 ${tot} 塊餅乾，平分給 5 個人，每人可以拿到幾塊？`;
+                    q.correct = (tot / 5).toString();
+                } else {
+                    const tot = 16;
+                    q.text = `一條繩子長 16 公分，每 4 公分剪成一段，可以剪成幾段？`;
+                    q.correct = "4";
+                }
+            } else if (unit.includes("六")) { // 分數
+                const type = idx % 3;
+                if (type === 0) {
+                    const d = rPick([2, 4, 8, 10]);
+                    q.text = `一個蛋糕平分成 ${d} 份，其中的 1 份是多少個蛋糕？`;
+                    q.correct = `${d}分之1`;
+                } else if (type === 1) {
+                    q.text = `「10分之1」記作什麼？`; q.correct = "1/10"; q.options = ["1/10", "10/1", "1/1", "10/10"];
+                } else {
+                    q.text = `把一張紙平分成 4 份，其中的一份是幾張紙？`; q.correct = "4分之1";
+                }
+            } else if (unit.includes("七")) { // 重量
+                const type = idx % 3;
+                if (type === 0) {
+                    const kg = rNum(2, 8);
+                    q.text = `${kg} 公斤等於幾公克？`; q.correct = (kg * 1000).toString();
+                } else if (type === 1) {
+                    const g = rPick([3000, 5000, 9000]);
+                    q.text = `${g} 公克是幾公斤？`; q.correct = (g / 1000).toString();
+                } else {
+                    q.text = "哪一個東西的重量用「公克」表示比較合適？"; q.correct = "一顆草莓"; q.options = ["一顆草莓", "一個小朋友", "一台鋼琴", "一頭大象"];
+                }
+            } else if (unit.includes("八")) { // 容量
+                const type = idx % 3;
+                if (type === 0) {
+                    const l = rNum(2, 6);
+                    q.text = `一桶果汁有 ${l} 公升，也可以說是幾毫升？`; q.correct = (l * 1000).toString();
+                } else if (type === 1) {
+                    q.text = "1000 毫升的水剛好是多少公升？"; q.correct = "1";
+                } else {
+                    q.text = "量筒刻度顯示在 500，這代表是多少容量？"; q.correct = "500毫升"; q.options = ["500毫升", "500公升", "50毫升", "5公升"];
+                }
+            } else if (unit.includes("九")) { // 乘與加減兩步驟
+                const type = idx % 3;
+                if (type === 0) {
+                    const p = 15, c = 3, pay = 100;
+                    q.text = `${name}買了 ${c} 個 ${p} 元的${toy}，付了 100 元，要找回幾元？`;
+                    q.correct = (100 - (p * c)).toString();
+                } else if (type === 1) {
+                    const box = 10, buy = 2, give = 5;
+                    q.text = `一盒巧克力有 ${box} 顆，買了 ${buy} 盒後又送給同學 ${give} 顆，還剩幾顆？`;
+                    q.correct = (box * buy - give).toString();
+                } else {
+                    const each = 8, group = 4, extra = 10;
+                    q.text = `一組有 ${each} 人，${group} 組共有幾人？如果又加入 ${extra} 人，現在共有幾人？`;
+                    q.correct = (each * group + extra).toString();
+                }
+            }
+
+            // 選項生成優化
+            if (q.options.length === 0) {
+                const ans = q.correct;
+                let set = new Set([ans]);
+                while(set.size < 4) {
+                    let val = parseInt(ans);
+                    let fake;
+                    if (!isNaN(val)) {
+                        let offset = (Math.random() > 0.5 ? 1 : -1) * (Math.floor(Math.random()*20)+1);
+                        if (val > 100) offset = (Math.random() > 0.5 ? 10 : -10) * rNum(1, 5);
+                        fake = (val + offset).toString();
+                    } else {
+                        const alt = ["2分之1", "4分之1", "5分之1", "8分之1", "10分之1"];
+                        fake = rPick(alt);
+                    }
+                    if(fake !== ans && (isNaN(parseInt(fake)) || parseInt(fake) >= 0)) set.add(fake);
+                }
+                q.options = Array.from(set).sort(() => Math.random() - 0.5);
+            }
+            if (!q.rationale) q.rationale = "根據題目所述的數學概念進行運算或判斷即可得到正確結果。";
+            return q;
+        }
+
+        function verify(btn, choice, correct, rationale, id) {
+            const fb = document.getElementById(`feedback-${id}`);
+            if (fb.style.display === "block") return;
+            const btns = document.getElementById(`opts-${id}`).querySelectorAll('button');
+            btns.forEach(b => b.disabled = true);
+            if (choice === correct) {
+                btn.classList.add('correct');
+                quizState.score += 10;
+                fb.innerHTML = `✅ <strong>正確答案！</strong><br><span class="text-sm">${rationale}</span>`;
+                fb.className = "feedback bg-green-50 text-green-800 block border-green-500";
+            } else {
+                btn.classList.add('wrong');
+                fb.innerHTML = `❌ <strong>答錯了。</strong><br><span class="text-sm">正確答案是【${correct}】。${rationale}</span>`;
+                fb.className = "feedback bg-red-50 text-red-800 block border-red-500";
+            }
+            document.getElementById('current-score').innerText = quizState.score;
+        }
+
+        function showHome() {
+            document.getElementById('menu-view').classList.remove('hidden');
+            document.getElementById('quiz-view').classList.add('hidden');
+            document.getElementById('result-view').classList.add('hidden');
+            document.getElementById('score-display').classList.add('hidden');
+            window.scrollTo(0, 0);
+        }
+
+        function submitQuiz() {
+            document.getElementById('quiz-view').classList.add('hidden');
+            document.getElementById('result-view').classList.remove('hidden');
+            document.getElementById('final-score').innerText = quizState.score;
+            document.getElementById('comment').innerText = quizState.score >= 80 ? "卓越的表現！你是數學小達人！" : "再接再厲，多練習幾次會更棒喔！";
+        }
+    </script>
+</body>
+</html>
